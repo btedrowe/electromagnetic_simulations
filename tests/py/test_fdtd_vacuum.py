@@ -25,7 +25,7 @@ def test_wave_speed(run):
 	inband = (A > 1e-3 * A.max()) & (f > 0) & (f < C0 / (15 * dx))
 	idx = np.flatnonzero(inband)
 	lo, hi = idx[0], idx[-1]
-	assert inband[lo:hi + 1].all(), "band is not contiguous; check the spectra"
+	assert inband[lo:hi + 1].all(), "Band is not contiguous; check the spectra"
 
 	phase = np.unwrap(np.angle(F1[lo:hi + 1] * np.conj(F2[lo:hi + 1])))
 	k_num = phase / (probe_d * dx)
@@ -52,7 +52,23 @@ def test_symmetry_x_y_swap(run):
 	assert err < 1e-5
 
 def test_energy_conservation(run):
-	pass
+	N = 100
+	tau = 8.0
+	t0 = 25
+	
+	t, W = run("fdtd_energy", N=N, tau=tau, t0=25, steps=500).reshape(-1, 2).T
+	
+	a = np.abs(np.diff(W)) / W.max()
+	ipk = np.argmax(a)
+	run, floor = 10, 1e-7
+	roll = np.array([a[k:k+run].max() for k in range(len(a)-run)])
+	quiet = roll[ipk:] < floor
+	assert quiet.any(), "No quiet window found"
+	
+	i0 = ipk + np.argmax(quiet)
+	i1 = i0 + np.argmax(a[i0] > 10 * floor)
+	drift = np.abs(W[i0:i1+1] / W[i0] - 1).max()
+	assert drift < 1e-5
 
 def test_omnidirectional_spreading(run):
 	pass
