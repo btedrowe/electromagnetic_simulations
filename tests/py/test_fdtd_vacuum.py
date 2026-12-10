@@ -1,5 +1,6 @@
 import numpy as np
 
+# Check thread safety
 def test_threads_are_bitwise_identical(run):
 	a = run("fdtd_dipole", threads=1, N=64, steps=500)
 	b = run("fdtd_dipole", threads=4, N=64, steps=500)
@@ -51,6 +52,8 @@ def test_symmetry_x_y_swap(run):
 	err = np.abs(ez - ez.transpose(1, 0, 2)).max() / np.abs(ez).max()
 	assert err < 1e-5
 
+# Check energy is constant during transmission in vacuum, ignoring near field
+# reactive energy and PML decay
 def test_energy_conservation(run):
 	N = 100
 	tau = 8.0
@@ -70,5 +73,39 @@ def test_energy_conservation(run):
 	drift = np.abs(W[i0:i1+1] / W[i0] - 1).max()
 	assert drift < 1e-5
 
+# Compare Ez pattern against Green's function in XZ and XY plane. Green's function:
+# g(r, μ) = e^{-jkr}/r · [ (1−μ²)(1 − j/x − 1/x²) + μ²(2j/x + 2/x²) ]
+# where x = kr, μ = cos(θ)
+# TODO: account for near field error
 def test_omnidirectional_spreading(run):
-	pass
+	N = 100
+	C0 = 299792458.0
+	c = N // 2
+	
+	a, b = np.meshgrid(np.arange(N) - c, np.arange(N) - c, indexing="ij")
+	r = np.hypot(a,b)
+	mu = np.divide(b,r,out=np.zeros_like(r), where=r > 0)
+	sel = (r >= 5) & (r <= 35)
+	S = 0.90 / np.sqrt(3) #TODO change to get dt from .bin
+
+	def shape(k, r, mu):
+		x = k * r
+		return np.exp(-1j*x) / r * ((1-mu**2) * (1-1j/x-1/x**2) + mu**2 * (2j/x+2/x**2))
+		
+	def dft(E,f):
+		w = np.exp(-2j*np.pi*f*np.arange(E.shape[0]))
+		return np.tensordot(w, E, axes=(0,0))
+	
+	def residual(E, mu, lam):
+		F = dft(E, S / lam)
+		meas = (F*r)[sel]
+		model = (shape(2*np.pi/lam, r[sel], mu[sel]) * r[sel])
+		C = np.vdot(model, meas) / np.vdot(model, model)
+		return np.linalg.norm(meas - C * model) / np.linalg.norm(meas)
+	
+	Exz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0).reshape(-1,N,N)
+	Exy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1).reshape(-1,N,N)
+	
+	for lam in (40, 20, 15):
+		resXZ = residual(Exz, mu, lam); assert resXZ < 3e-2
+		resXY = residual(Exy, np.zeros_like(r), lam); assert resXY < 3e-2
