@@ -2,9 +2,27 @@ import numpy as np
 
 # Check thread safety
 def test_threads_are_bitwise_identical(run):
-	a = run("fdtd_dipole", threads=1, N=64, steps=500)
-	b = run("fdtd_dipole", threads=4, N=64, steps=500)
-	assert np.array_equal(a, b)
+	N = 64
+	steps = 500
+	
+	_, baseline = run(
+		"fdtd_point_time",
+		dtype=np.float32, 
+		threads=1, 
+		N=N, 
+		steps=steps
+	)
+	
+	for threads in (4, 4, 4, 3, 3, 3):
+		_, mt_test = run(
+			"fdtd_point_time", 
+			cache=False,
+			dtype=np.float32, 
+			threads=threads, 
+			N=N, 
+			steps=steps
+		)
+		assert np.array_equal(baseline, mt_test)
 
 # Test wave phase at two points to ensure wave speed matches ideal calculations
 def test_wave_speed(run):
