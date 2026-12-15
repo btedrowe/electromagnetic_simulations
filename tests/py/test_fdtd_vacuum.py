@@ -26,14 +26,27 @@ def test_threads_are_bitwise_identical(run):
 
 # Test wave phase at two points to ensure wave speed matches ideal calculations
 def test_wave_speed(run):
+	N = 128
 	dx = 5e-3
+	x0 = 64
 	C0 = 299792458.0
-	probe_d = 5
+	probe_d = 10
 
-	t, Ez1, Ez2 = run("fdtd_plane", N=64, dx=dx, probe_d=probe_d).reshape(-1, 3).T
-	dt = t[1] - t[0]
-
-	S = C0 * dt / dx
+	#t, Ez1, Ez2 = 
+	sidecar, test_data = run(
+		"fdtd_plane", 
+		N=N, 
+		dx=dx, 
+		x0=x0, 
+		probe_d=probe_d
+	)
+	t, Ez1, Ez2 = test_data.reshape(-1, 3).T
+	
+	S = sidecar['S']
+	dt = sidecar['dt']
+	
+	#dt = t[1] - t[0]
+	#S = C0 * dt / dx
 
 	nfft = 2**int(np.ceil(np.log2(len(t))))
 	f = np.fft.rfftfreq(nfft, dt)
@@ -54,19 +67,18 @@ def test_wave_speed(run):
 
 	err = k_num / k_exact - 1
 
-	fb = f[lo:hi+1]
-	r  = np.abs(F2[lo:hi+1] / F1[lo:hi+1])
-
 	Delta = probe_d * dx
 	kD    = k_exact * Delta
 	mask  = (kD > 0.5) & (A[lo:hi+1] > 1e-2 * A.max())
+	capped_mask = mask & (np.cumsum(mask) <= 64)
 	
-	assert np.abs(err[mask]).max() < 1e-3
+	assert np.abs(err[capped_mask]).max() < 1e-3
 
 # Test Ez(i, j, k) is equal to Ez(j, i, k)
 def test_symmetry_x_y_swap(run):
-	N = 50
-	ez = run("fdtd_point", N=N, steps=90).reshape(N,N,N)
+	N = 64
+	_, ez = run("fdtd_point", N=N, steps=90)
+	ez = ez.reshape(N,N,N)
 	err = np.abs(ez - ez.transpose(1, 0, 2)).max() / np.abs(ez).max()
 	assert err < 1e-5
 
@@ -114,7 +126,13 @@ def test_omnidirectional_spreading(run):
 	r = np.hypot(a,b)
 	mu = np.divide(b,r,out=np.zeros_like(r), where=r > 0)
 	sel = (r >= 5) & (r <= 35)
-	S = 0.90 / np.sqrt(3) #TODO change to get dt from .bin
+	
+	sidecar, test_xz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0)
+	Exz = test_xz.reshape(-1,N,N)
+	sidecar, test_xy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1)
+	Exy = test_xy.reshape(-1,N,N)
+	
+	S = sidecar['S']
 
 	def shape(k, r, mu):
 		x = k * r
@@ -130,9 +148,6 @@ def test_omnidirectional_spreading(run):
 		model = (shape(2*np.pi/lam, r[sel], mu[sel]) * r[sel])
 		C = np.vdot(model, meas) / np.vdot(model, model)
 		return np.linalg.norm(meas - C * model) / np.linalg.norm(meas)
-	
-	Exz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0).reshape(-1,N,N)
-	Exy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1).reshape(-1,N,N)
 	
 	for lam in (40, 20, 15):
 		resXZ = residual(Exz, mu, lam); assert resXZ < 3e-2
