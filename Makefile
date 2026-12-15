@@ -50,7 +50,7 @@ $(OPT)/src/%.o: $(SRC_DIR)/%.c
 
 $(OPT)/tests/%.o: $(TEST_DIR)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(COMMON) $(OPT_FLAGS) -c $< -o $@
+	$(CC) $(COMMON) -Itests $(OPT_FLAGS) -c $< -o $@
 
 $(OPT)/bin/%: $(OPT)/tests/%.o $(OPT_SRC_OBJ)
 	@mkdir -p $(dir $@)

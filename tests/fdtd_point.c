@@ -3,15 +3,14 @@
 #include "units.h"
 #include "cli.h"
 
+#include "setup.h"
+
 #include <stdio.h>
-#include <math.h>
+#include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <limits.h>
 #include <float.h>
-
-#define NPML 10
-#define MARGIN 10
-#define EXTENT 1
 
 typedef struct {
 	int	N, steps;
