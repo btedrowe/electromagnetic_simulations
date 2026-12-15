@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
 	int f = cfg.N / 2;
 
 	pml_params_t pp = {
-		.npml = NPML,
+		.npml = cfg.npml,
 		.m = 3,
 		.sigma_max = 0.8 * (3 + 1) / (ETA0 * cfg.dx),
 		.kappa_max = 5.0,

@@ -4,6 +4,8 @@
 #include "units.h"
 #include "cli.h"
 
+#include "setup.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -11,11 +13,8 @@
 #include <float.h>
 #include <string.h>
 
-#define NPML 10
-#define MARGIN 8
-
 typedef struct {
-	int	N, half, steps;
+	int	N, half, steps, npml;
 	double	dx, Rs, fmax;
 	const char *out;
 } cfg_t;
@@ -39,7 +38,7 @@ int main(int argc, char **argv) {
 		.dx = 1e-3,
 		.Rs = 50.0,
 		.fmax = 6e9,
-		.out = "dipole_vi.bin"
+		.out = "dipole_vi"
 	};
 	
 	int rc = cli_parse(argc, argv, &cfg, OPTS, NOPTS);
@@ -107,7 +106,7 @@ int main(int argc, char **argv) {
 		if (!isfinite(V)) {
 			fprintf(stderr, "non-finite V at step %d\n", i);
 			status = 2;
-			break;
+			goto done;
 		}
 		
 		rec[3*i + 0] = time;

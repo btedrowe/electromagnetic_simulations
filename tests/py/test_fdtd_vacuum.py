@@ -80,11 +80,32 @@ def test_symmetry_x_y_swap(run):
 	_, ez = run("fdtd_point", N=N, steps=90)
 	ez = ez.reshape(N,N,N)
 	err = np.abs(ez - ez.transpose(1, 0, 2)).max() / np.abs(ez).max()
-	assert err < 1e-5
+	assert err < 2e-6
+
+# Check energy is constant during transmission in PEC cavity
+def test_energy_conservation_PEC(run):
+	N = 40
+	NPML = 0
+	tau = 4.0
+	t0 = 25
+	steps = 5000
+	
+	sidecar, test_data = run("fdtd_energy", N=N, npml=NPML, tau=tau, t0=t0, steps=steps)
+	t, W = test_data.reshape(-1, 2).T
+	
+	S = sidecar['S']
+	f = sidecar['f']
+	
+	d_PML = min(f - NPML, (N - 1 - NPML) - f)
+	
+	i0 = int(t0 + 6*tau)
+	
+	drift = np.abs(W[i0:] / W[i0] - 1).max()
+	assert drift < 1e-7, f"Drift exceeds 1e-7: {drift}"
 
 # Check energy is constant during transmission in vacuum, ignoring near field
 # reactive energy and PML decay
-def test_energy_conservation(run):
+def test_energy_conservation_PML(run):
 	N = 160
 	NPML = 16
 	tau = 4.0
