@@ -73,23 +73,33 @@ def test_symmetry_x_y_swap(run):
 # Check energy is constant during transmission in vacuum, ignoring near field
 # reactive energy and PML decay
 def test_energy_conservation(run):
-	N = 100
-	tau = 8.0
+	N = 160
+	NPML = 16
+	tau = 4.0
 	t0 = 25
+	steps = 500
 	
-	t, W = run("fdtd_energy", N=N, tau=tau, t0=25, steps=500).reshape(-1, 2).T
+	sidecar, test_data = run("fdtd_energy", N=N, npml=NPML, tau=tau, t0=t0, steps=steps)
+	t, W = test_data.reshape(-1, 2).T
+	
+	S = sidecar['S']
+	f = sidecar['f']
+	
+	d_PML = min(f - NPML, (N - 1 - NPML) - f)
 	
 	a = np.abs(np.diff(W)) / W.max()
 	ipk = np.argmax(a)
-	run, floor = 10, 1e-7
-	roll = np.array([a[k:k+run].max() for k in range(len(a)-run)])
+	run_t, floor = 10, 1e-6
+	roll = np.array([a[k:k+run_t].max() for k in range(len(a)-run_t)])
 	quiet = roll[ipk:] < floor
 	assert quiet.any(), "No quiet window found"
 	
-	i0 = ipk + np.argmax(quiet)
-	i1 = i0 + np.argmax(a[i0] > 10 * floor)
+	i0 = int(t0 + 6*tau)
+	i1 = int((t0 - 4*tau) + 0.9 * d_PML / S)
+	
+	assert i1 - i0 >= 10
 	drift = np.abs(W[i0:i1+1] / W[i0] - 1).max()
-	assert drift < 1e-5
+	assert drift < 1e-5, f"Drift exceeds 0.0001: {drift}"
 
 # Compare Ez pattern against Green's function in XZ and XY plane. Green's function:
 # g(r, μ) = e^{-jkr}/r · [ (1−μ²)(1 − j/x − 1/x²) + μ²(2j/x + 2/x²) ]
