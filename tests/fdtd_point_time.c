@@ -70,16 +70,35 @@ int write_bin(cfg_t* cfg, float* rec) {
 	
 	if (err) {
 		fprintf(stderr, "%s: write failed\n", buffer);
-				return 1;
-			}
+		return 1;
+	}
 	
 	return 0;
 }
 
+int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+
+	FILE *fp = fopen(buffer, "w");
+	if (!fp) { return 1; }
+	
+	fprintf(fp, "float:dt=%a\n", dt);
+	fprintf(fp, "float:dx=%a\n", cfg->dx);
+	fprintf(fp, "float:S=%a\n", S);
+	fprintf(fp, "float:tau=%a\n", tau);
+	fprintf(fp, "int:N=%d\n", cfg->N);
+	fprintf(fp, "int:NPML=%d\n", cfg->npml);
+	fprintf(fp, "int:steps=%d\n", cfg->steps);
+	fprintf(fp, "int:plane=%d\n", cfg->plane);
+	fprintf(fp, "int:t0=%d\n", t0);
 	
 	fclose(fp);
-	free(row);
-	
 	return 0;
 }
 
@@ -152,13 +171,17 @@ int main(int argc, char **argv) {
 		goto done;
 	}
 	
+	if (write_sidecar(&cfg, dt, S, tau, t0)) {
+		goto done;
+	}
+
 	status = 0;
 	
 	done:
-	free(rec);
-	
-	destroy_cpml(&pml);
-	destroy_grid(&g);
+		free(rec);
+		
+		destroy_cpml(&pml);
+		destroy_grid(&g);
 
 		return status;
 }

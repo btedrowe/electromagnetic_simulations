@@ -80,6 +80,41 @@ int write_bin(cfg_t* cfg, double* rec) {
 	return 0;
 }
 
+int write_sidecar(cfg_t* cfg, float dt, float S, int f) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+
+	FILE *fp = fopen(buffer, "w");
+	if (!fp) { return 1; }
+	
+	fprintf(fp, "float:dt=%a\n", dt);
+	fprintf(fp, "float:dx=%a\n", cfg->dx);
+	fprintf(fp, "float:S=%a\n", S);
+	fprintf(fp, "float:tau=%a\n", cfg->tau);
+	fprintf(fp, "int:N=%d\n", cfg->N);
+	fprintf(fp, "int:NPML=%d\n", cfg->npml);
+	fprintf(fp, "int:steps=%d\n", cfg->steps);
+	fprintf(fp, "int:t0=%d\n", cfg->t0);
+	fprintf(fp, "int:f=%d\n", f);
+	
+	int err = ferror(fp);
+	if (fclose(fp) != 0) {
+		err = 1;
+	}
+	
+	if (err) {
+		fprintf(stderr, "%s: write failed\n", buffer);
+		return 1;
+	}
+	
+	return 0;
+}
+
 int main(int argc, char **argv) {
 	cfg_t cfg = { 
 		.N = 100,
@@ -157,15 +192,21 @@ int main(int argc, char **argv) {
 		status = 1;
 		goto done;
 	}
+	
+	if (write_sidecar(&cfg, dt, S, f)) {
+		status = 1;
+		goto done;
+	}
+	
 	status = 0;
 	
 	done:
 
-	free(rec);
+		free(rec);
 
-	destroy_hsnap(&hs);
-	destroy_cpml(&pml);
-	destroy_grid(&g);
+		destroy_hsnap(&hs);
+		destroy_cpml(&pml);
+		destroy_grid(&g);
 
 		return status;
 }

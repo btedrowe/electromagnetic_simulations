@@ -93,6 +93,32 @@ int write_bin(cfg_t* cfg, double* rec) {
 	return 0;
 }
 
+int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int x0) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+
+	FILE *fp = fopen(buffer, "w");
+	if (!fp) { return 1; }
+	
+	fprintf(fp, "float:dt=%a\n", dt);
+	fprintf(fp, "float:dx=%a\n", cfg->dx);
+	fprintf(fp, "float:S=%a\n", S);
+	fprintf(fp, "float:tau=%a\n", tau);
+	fprintf(fp, "int:N=%d\n", cfg->N);
+	fprintf(fp, "int:x0=%d\n", x0);
+	fprintf(fp, "int:NPML=%d\n", cfg->npml);
+	fprintf(fp, "int:steps=%d\n", cfg->steps);
+	fprintf(fp, "int:t0=%d\n", t0);
+	
+	fclose(fp);
+	return 0;
+}
+
 int main(int argc, char **argv) {
 	cfg_t cfg = { 
 		.N = 128,
@@ -139,10 +165,17 @@ int main(int argc, char **argv) {
 
 	grid_t g = create_grid(cfg.N);
 	cpml_t pml = create_cpml(&g, k, (double)dt, &pp);
+	/*
+	const int x0 = cfg.x0, x1 = g.nx - cfg.x0;
+	const int y0 = cfg.x0, y1 = g.ny - cfg.x0;
+	const int z0 = cfg.x0, z1 = g.nz - cfg.x0;
+	
+	const int off = 2;*/
 
 	for (int i = 0; i < cfg.steps; i++) {
 		update_H(&g, k);
 		cpml_H(&g, &pml);
+		
 		update_E(&g, k);
 		cpml_E(&g, &pml);
 
@@ -166,15 +199,17 @@ int main(int argc, char **argv) {
 		goto done;
 	}
 	
+	if (write_sidecar(&cfg, dt, S, tau, t0, cfg.x0)) {
+		goto done;
 	}
 	
 	status = 0;
 	
 	done: 
-	free(rec);
-	
-	destroy_cpml(&pml);
-	destroy_grid(&g);
+		free(rec);
+		
+		destroy_cpml(&pml);
+		destroy_grid(&g);
 
 		return status;
 }
