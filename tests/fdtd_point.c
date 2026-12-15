@@ -27,9 +27,17 @@ static const opt_t OPTS[] = {
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
 
-int writeout(cfg_t* cfg, grid_t* g) {
-	FILE *fp = fopen(cfg->out, "wb");
-	if (!fp) { return 1; }
+int write_bin(cfg_t* cfg, grid_t* g) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+	
+	FILE *fp = fopen(buffer, "wb");
+	if (!fp) { perror(buffer); return 1; }
 	double *row = malloc((size_t)g->nz * sizeof(double));
 	if (!row) { fclose(fp); return 1; }
 	
@@ -40,13 +48,23 @@ int writeout(cfg_t* cfg, grid_t* g) {
 				row[k] = src[k];
 			}
 			if (fwrite(row, sizeof(double), (size_t)g->nz, fp) != (size_t)g->nz) {
+				fclose(fp);
+				free(row);
 				return 1;
 			}
-			
 		}
 	}
 	
-	fclose(fp);
+	int err = ferror(fp);
+	if (fclose(fp) != 0) {
+		err = 1;
+	}
+	
+	if (err) {
+		fprintf(stderr, "%s: write failed\n", buffer);
+		return 1;
+	}
+
 	free(row);
 	
 	return 0;
@@ -104,12 +122,16 @@ int main(int argc, char **argv) {
 		g.Ez[f*g.sx + f*g.sy + f] += -2.0f * u * expf(-u*u);
 	}
 	
-	if (writeout(&cfg, &g)) {
-		return 1;
+	if (write_bin(&cfg, &g)) {
+		goto done;
+	}
 	}
 
+	status = 0;
+	
+	done:
 	destroy_cpml(&pml);
 	destroy_grid(&g);
 
-	return 0;
+		return status;
 }

@@ -53,6 +53,30 @@ static const opt_t OPTS[] = {
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
 
+int write_bin(cfg_t* cfg, double* rec) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+	
+	FILE *fp = fopen(buffer, "wb");
+	if (!fp) { return 1; }
+	size_t n = (size_t)cfg->steps * 3;
+	
+	if (fwrite(rec, sizeof(double), n, fp) != n) {
+		fprintf(stderr, "Write failed\n");
+		fclose(fp);
+		return 1;
+	}
+	
+	fclose(fp);
+	
+	return 0;
+}
+
 int main(int argc, char **argv) {
 	cfg_t cfg = { 
 		.N = 64,
@@ -71,11 +95,7 @@ int main(int argc, char **argv) {
 	
 	if (validate(&cfg)) { return 1; }
 	
-	int need = EXTENT + 2 * (NPML + MARGIN);
-	if (cfg.N < need) {
-		fprintf(stderr, "N=%d too small, need >= %d\n", cfg.N, need);
-		return 1;
-	}
+	int status = 1;
 	
 	float S = 0.90 / sqrtf(3);
 	float dt = S * cfg.dx / C0;
@@ -126,21 +146,19 @@ int main(int argc, char **argv) {
 		rec[3*i + 2] = g.Ez[p2*g.sx + f*g.sy + f];
 	}
 
-	FILE *fp = fopen(cfg.out, "wb");
-	if (!fp) {
-		return 1;
-	}
-	size_t n = (size_t)cfg.steps * 3;
-	if (fwrite(rec, sizeof(double), n, fp) != n) {
-		fprintf(stderr, "Write failed\n");
-		return 1;
+	if (write_bin(&cfg, rec)) {
+		goto done;
 	}
 	
-	fclose(fp);
+	}
+	
+	status = 0;
+	
+	done: 
 	free(rec);
 	
 	destroy_cpml(&pml);
 	destroy_grid(&g);
 
-	return 0;
+		return status;
 }

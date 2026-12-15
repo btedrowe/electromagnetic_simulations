@@ -28,23 +28,34 @@ static const opt_t OPTS[] = {
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
 
-int writeout(cfg_t* cfg, grid_t* g) {
-	FILE *fp = fopen(cfg->out, "wb");
-	if (!fp) { return 1; }
-	double *row = malloc((size_t)g->nz * sizeof(double));
-	if (!row) { fclose(fp); return 1; }
+int write_bin(cfg_t* cfg, float* rec) {
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
 	
-	for (int i = 0; i < cfg->N; i++) {
-		for (int j = 0; j < cfg->N; j++) {
-			const float *src = &g->Ez[i*g->sx + j*g->sy];
-			for (int k = 0; k < g->nz; k++) {
-				row[k] = src[k];
-			}
-			if (fwrite(row, sizeof(double), (size_t)g->nz, fp) != (size_t)g->nz) {
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
+		return 1;
+	}
+	
+	FILE *fp = fopen(buffer, "wb");
+	if (!fp) { return 1; }
+	
+	fwrite(rec, sizeof(float), (size_t)cfg->steps * cfg->N * cfg->N, fp);
+	
+	
+	int err = ferror(fp);
+	if (fclose(fp) != 0) {
+		err = 1;
+	}
+	
+	if (err) {
+		fprintf(stderr, "%s: write failed\n", buffer);
 				return 1;
 			}
-		}
-	}
+	
+	return 0;
+}
+
 	
 	fclose(fp);
 	free(row);
@@ -67,11 +78,7 @@ int main(int argc, char **argv) {
 		return rc == 2 ? 0 : 1;
 	}
 	
-	int need = EXTENT + 2 * (NPML + MARGIN);
-	if (cfg.N < need) {
-		fprintf(stderr, "N=%d too small, need >= %d\n", cfg.N, need);
-		return 1;
-	}
+	int status = 1;
 	
 	float S = 0.90 / sqrtf(3);
 	float dt = S * cfg.dx / C0;
@@ -118,21 +125,18 @@ int main(int argc, char **argv) {
 			}
 		}
 	}
-/*
-	if (writeout(&cfg, &g)) {
-		return 1;
+	
+	if (write_bin(&cfg, rec)) {
+		goto done;
 	}
-*/
-	FILE *fp = fopen(cfg.out, "wb");
-	if (!fp) { return 1; }
 	
-	fwrite(rec, sizeof(float), (size_t)cfg.steps * cfg.N * cfg.N, fp);
+	status = 0;
 	
-	fclose(fp);
+	done:
 	free(rec);
 	
 	destroy_cpml(&pml);
 	destroy_grid(&g);
 
-	return 0;
+		return status;
 }
