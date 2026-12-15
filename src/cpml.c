@@ -6,6 +6,12 @@
 #include <math.h>
 
 pml_profile_t create_profile(int n, double offset, double dt, const pml_params_t *p) {
+	if (p->npml <= 0 || 2 * p->npml >= n) {
+		fprintf(stderr, "npml=%d invalid for n=%d\n", p->npml, n);
+		exit(1);
+	}
+	
+	
 	pml_profile_t pr = { 0 };
 	pr.n = n;
 	pr.b = malloc(n*sizeof(float));
@@ -97,6 +103,10 @@ static void add_term(
 
 cpml_t create_cpml(const grid_t *g, float k, double dt, const pml_params_t *pp) {
 	cpml_t p = { 0 };
+	
+	if (pp->npml == 0) {
+		return p;
+	}
 
 	const int n[3] = { g->nx, g->ny, g->nz };
 	for (int i = 0; i < 3; i++) {
