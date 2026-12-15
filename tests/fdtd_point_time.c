@@ -13,17 +13,37 @@
 #include <float.h>
 
 typedef struct {
-	int	N, steps, plane;
-	double	dx, Rs;
+	int	N, steps, plane, npml;
+	double	dx;
 	const char *out;
 } cfg_t;
+
+static int validate(cfg_t *c) {
+	if (c->npml > (c->N - 1) / 2) {
+		fprintf(stderr, "npml=%d is too big\n", c->npml);
+		return 1;
+	}
+	
+	if (strlen(c->out) >= 256 - 4) {
+		fprintf(stderr, "filename '%s' is too big\n", c->out);
+		return 1;
+	}
+
+	int need = EXTENT + 2 * (c->npml + MARGIN);
+	if (c->N < need) {
+		fprintf(stderr, "N=%d too small, need >= %d\n", c->N, need);
+		return 1;
+	}
+
+	return 0;
+};
 
 static const opt_t OPTS[] = {
 	OPT(cfg_t, N,		1, INT_MAX,	"grid cells per side"),
 	OPT(cfg_t, steps,	1, INT_MAX,	"time steps"),
 	OPT(cfg_t, plane,	0, 1,		"0 = xz plane, 1 = xy plane"),
+	OPT(cfg_t, npml,	0, INT_MAX,	"no of cells in CPML, 0 = no PML"),
 	OPT(cfg_t, dx,		DBL_MIN, 1.0,	"cell size, m"),
-	OPT(cfg_t, Rs,		DBL_MIN, 1e6,	"source resistance, ohms"),
 	OPT(cfg_t, out,		0, 0,		"output file name")
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
@@ -68,15 +88,17 @@ int main(int argc, char **argv) {
 		.N = 100,
 		.steps = 200,
 		.plane = 0,
+		.npml = 16,
 		.dx = 5e-3,
-		.Rs = 50.0,
-		.out = "point_ez_plane.bin"
+		.out = "point_ez_plane"
 	};
 	
 	int rc = cli_parse(argc, argv, &cfg, OPTS, NOPTS);
 	if (rc) {
 		return rc == 2 ? 0 : 1;
 	}
+	
+	if (validate(&cfg)) { return 1; }
 	
 	int status = 1;
 	
@@ -90,7 +112,7 @@ int main(int argc, char **argv) {
 	int f = cfg.N / 2;
 
 	pml_params_t pp = {
-		.npml = NPML,
+		.npml = cfg.npml,
 		.m = 3,
 		.sigma_max = 0.8 * (3 + 1) / (ETA0 * cfg.dx),
 		.kappa_max = 5.0,

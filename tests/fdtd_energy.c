@@ -14,21 +14,41 @@
 #include <float.h>
 
 typedef struct {
-	int	N, steps, t0;
-	double	tau, dx, Rs;
+	int	N, steps, t0, npml;
+	double	tau, dx;
 	const char *out;
 } cfg_t;
+
+static int validate(cfg_t *c) {
+	if (c->npml > (c->N - 1) / 2) {
+		fprintf(stderr, "npml=%d is too big\n", c->npml);
+		return 1;
+	}
+	
+	if (strlen(c->out) >= 256 - 4) {
+		fprintf(stderr, "filename '%s' is too big\n", c->out);
+		return 1;
+	}
+	
+	int need = EXTENT + 2 * (c->npml + MARGIN);
+	if (c->N < need) {
+		fprintf(stderr, "N=%d too small, need >= %d\n", c->N, need);
+		return 1;
+	}
+	return 0;
+}
 
 static const opt_t OPTS[] = {
 	OPT(cfg_t, N,		1, INT_MAX,	"grid cells per side"),
 	OPT(cfg_t, steps,	1, INT_MAX,	"time steps"),
 	OPT(cfg_t, t0,		0, INT_MAX,	"pulse start"),
+	OPT(cfg_t, npml,	0, INT_MAX,	"no of cells in CPML, 0 = no PML"),
 	OPT(cfg_t, tau,		0.0, DBL_MAX,	"tau"),
 	OPT(cfg_t, dx,		DBL_MIN, 1.0,	"cell size, m"),
-	OPT(cfg_t, Rs,		DBL_MIN, 1e6,	"source resistance, ohms"),
 	OPT(cfg_t, out,		0, 0,		"output file name")
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
+
 int write_bin(cfg_t* cfg, double* rec) {
 	char buffer[256];
 	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
@@ -66,15 +86,17 @@ int main(int argc, char **argv) {
 		.steps = 500,
 		.tau = 8.0,
 		.t0 = 25,
+		.npml = 16,
 		.dx = 5e-3,
-		.Rs = 50.0,
-		.out = "point_energy.bin"
+		.out = "point_energy"
 	};
 	
 	int rc = cli_parse(argc, argv, &cfg, OPTS, NOPTS);
 	if (rc) {
 		return rc == 2 ? 0 : 1;
 	}
+	
+	if (validate(&cfg)) { return 1; }
 	
 	int status = 1;
 	
