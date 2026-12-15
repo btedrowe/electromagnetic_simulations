@@ -4,15 +4,14 @@
 #include "energy.h"
 #include "cli.h"
 
+#include "setup.h"
+
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 #include <limits.h>
 #include <float.h>
-
-#define NPML 16
-#define MARGIN 10
-#define EXTENT 1
 
 typedef struct {
 	int	N, steps, t0;

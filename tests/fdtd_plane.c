@@ -3,16 +3,16 @@
 #include "units.h"
 #include "cli.h"
 
+#include "setup.h"
+
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 #include <limits.h>
 #include <float.h>
 
-#define NPML 10
-#define MARGIN 10
-#define PROBE_OFFSET 5
-#define EXTENT 1
+#define PROBE_OFFSET 20
 
 typedef struct {
 	int	N, steps, x0, probe_d;
