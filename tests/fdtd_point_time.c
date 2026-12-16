@@ -76,7 +76,7 @@ int write_bin(cfg_t* cfg, float* rec) {
 	return 0;
 }
 
-int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0) {
+int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	char buffer[256];
 	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
 	
@@ -97,6 +97,7 @@ int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0) {
 	fprintf(fp, "int:steps=%d\n", cfg->steps);
 	fprintf(fp, "int:plane=%d\n", cfg->plane);
 	fprintf(fp, "int:t0=%d\n", t0);
+	fprintf(fp, "int:f=%d\n", f);
 	
 	fclose(fp);
 	return 0;
@@ -171,7 +172,7 @@ int main(int argc, char **argv) {
 		goto done;
 	}
 	
-	if (write_sidecar(&cfg, dt, S, tau, t0)) {
+	if (write_sidecar(&cfg, dt, S, tau, t0, f)) {
 		goto done;
 	}
 

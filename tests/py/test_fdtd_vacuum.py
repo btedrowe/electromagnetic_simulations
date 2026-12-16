@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 # Check thread safety
 def test_threads_are_bitwise_identical(run):
@@ -142,23 +143,24 @@ def test_energy_conservation_PML(run):
 # Compare Ez pattern against Green's function in XZ and XY plane. Green's function:
 # g(r, μ) = e^{-jkr}/r · [ (1−μ²)(1 − j/x − 1/x²) + μ²(2j/x + 2/x²) ]
 # where x = kr, μ = cos(θ)
-# TODO: account for near field error
-def test_omnidirectional_spreading(run):
-	N = 100
+@pytest.mark.parametrize("lam", [ 40, 20, 15])
+def test_omnidirectional_spreading(run, lam):
+	N = 140
 	C0 = 299792458.0
-	c = N // 2
+	#c = N // 2
+	
+	sidecar_xz, test_xz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0)
+	Exz = test_xz.reshape(-1,N,N)
+	sidecar_xy, test_xy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1)
+	Exy = test_xy.reshape(-1,N,N)
+	
+	S = sidecar_xz['S']
+	c = sidecar_xy['f']
 	
 	a, b = np.meshgrid(np.arange(N) - c, np.arange(N) - c, indexing="ij")
 	r = np.hypot(a,b)
 	mu = np.divide(b,r,out=np.zeros_like(r), where=r > 0)
-	sel = (r >= 5) & (r <= 35)
-	
-	sidecar, test_xz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0)
-	Exz = test_xz.reshape(-1,N,N)
-	sidecar, test_xy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1)
-	Exy = test_xy.reshape(-1,N,N)
-	
-	S = sidecar['S']
+	sel = (r >= 10) & (r <= 35)
 
 	def shape(k, r, mu):
 		x = k * r
@@ -174,7 +176,46 @@ def test_omnidirectional_spreading(run):
 		model = (shape(2*np.pi/lam, r[sel], mu[sel]) * r[sel])
 		C = np.vdot(model, meas) / np.vdot(model, model)
 		return np.linalg.norm(meas - C * model) / np.linalg.norm(meas)
+		
+	def eps(lam, S):
+		k = 2*np.pi/lam
+		return k**2 * (1 - S**2) / 24
+		
+	def near(lam, r):
+		x = 2*np.pi/lam * r
+		return (1/r)**2 / x**2
+		
+	def tol_residual(lam, S, w=12.5, rmin=10):
+		return 2.0*(eps(lam,S) * 2*np.pi/lam * w/np.sqrt(3) + near(lam, rmin)) + 1e-3
 	
-	for lam in (40, 20, 15):
-		resXZ = residual(Exz, mu, lam); assert resXZ < 3e-2
-		resXY = residual(Exy, np.zeros_like(r), lam); assert resXY < 3e-2
+	def tol_spread(lam, r0=10, r1=24):
+		return 1.5*(1/r0**2 - 1/r1**2) + near(lam, r0) + 1e-3
+	
+	# RMS Ez vs phasor field of short dipole
+	resXZ = residual(Exz, mu, lam); assert resXZ < tol_residual(lam, S)
+	resXY = residual(Exy, np.zeros_like(r), lam); assert resXY < tol_residual(lam, S)
+	
+	F_xz = dft(Exz, S/lam)
+	F_xy = dft(Exy, S/lam)
+	
+	# Energy is constant along ray
+	k = 2*np.pi/lam
+	rr = np.arange(10, 25)
+	ratio = np.abs(F_xz[c + rr, c]) / np.abs(shape(k, rr, 0.0))
+	spread = np.ptp(ratio) / ratio.mean()
+	assert spread < tol_spread(lam)
+	
+	# XY is uniform ring and matches xz equator
+	ring = (np.abs(r - 20) < 0.5)
+	assert np.abs(np.abs(F_xy[ring]).mean() / np.abs(F_xz[c + 20, c]) - 1) < 0.01
+	
+	# Ez(+x, z) == Ez(-x, z) in xz plane
+	assert np.abs(
+		F_xz[c+1:c+25, :] - \
+		F_xz[c-1:c-25:-1, :]
+	).max() < 1e-5 * np.abs(F_xz).max()
+	
+	R = 15
+	meas_ratio = np.abs(F_xz[c, c + R]) / np.abs(F_xz[c + R, c])
+	model_ratio = abs(shape(2*np.pi/lam, R, 1.0)) / abs(shape(2*np.pi/lam, R, 0.0))
+	assert abs(meas_ratio / model_ratio - 1) < 0.05
