@@ -77,8 +77,13 @@ def test_wave_speed(run):
 # Test Ez(i, j, k) is equal to Ez(j, i, k)
 def test_symmetry_x_y_swap(run):
 	N = 64
-	_, ez = run("fdtd_point", N=N, steps=90)
-	ez = ez.reshape(N,N,N)
+	ez = run("fdtd_point", N=N, steps=90, srcaxis=2, outfield=2)[1].reshape(N,N,N)
+	ex = run("fdtd_point", N=N, steps=90, srcaxis=0, outfield=0)[1].reshape(N,N,N)
+	ey = run("fdtd_point", N=N, steps=90, srcaxis=1, outfield=1)[1].reshape(N,N,N)
+	
+	assert np.array_equal(ez, ex.transpose(1, 2, 0))
+	assert np.array_equal(ez, ey.transpose(2, 0, 1))
+	
 	err = np.abs(ez - ez.transpose(1, 0, 2)).max() / np.abs(ez).max()
 	assert err < 2e-6
 
