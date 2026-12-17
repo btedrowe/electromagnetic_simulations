@@ -69,11 +69,29 @@ def test_wave_speed(run):
 	err = k_num / k_exact - 1
 
 	Delta = probe_d * dx
-	kD    = k_exact * Delta
-	mask  = (kD > 0.5) & (A[lo:hi+1] > 1e-2 * A.max())
-	capped_mask = mask & (np.cumsum(mask) <= 64)
+	kD = k_exact * Delta
+	dphi = phase - k_exact * Delta
+	mask = A[lo:hi+1] > 0.08 * A.max()
+	tol = np.maximum(1e-3 *kD, 5e-4)
 	
-	assert np.abs(err[capped_mask]).max() < 1e-3
+	assert (np.abs(dphi[mask]) < tol[mask]).all()
+	
+	k_meas = phase / Delta
+	vp_c0 = w / (k_meas * C0) - 1
+	lam = C0 / (f[lo:hi + 1] * dx)
+	k_dx = 2 * np.pi / lam
+	pred = -(k_dx**2) * (1 - S**2) / 24
+	
+	c0_band = (lam >= 20) & (lam <= 60) & (A[lo:hi + 1] > 0.08 * A.max())
+	assert c0_band.sum() >= 10, f"c0 cross check has only {c0_band.sum()} bins"
+	
+	dev = np.abs(vp_c0[c0_band] - pred[c0_band])
+	worst = np.argmax(dev)
+	assert dev.max() < 1e-4, (
+		f"vp/c0 - 1 off the Yee prediction by {dev.max():.2e} "
+		f"at lam = {lam[c0_band][worst]:.1f} cells "
+		f"(measured {vp_c0[c0_band][worst]:+.3e}, predicted {pred[c0_band][worst]:+.3e})"
+	)
 
 # Test Ez(i, j, k) is equal to Ez(j, i, k)
 def test_symmetry_x_y_swap(run):
