@@ -224,8 +224,22 @@ def test_omnidirectional_spreading(run, lam):
 	assert spread < tol_spread(lam)
 	
 	# XY is uniform ring and matches xz equator
+	kdx2 = k**2
 	ring = (np.abs(r - 20) < 0.5)
-	assert np.abs(np.abs(F_xy[ring]).mean() / np.abs(F_xz[c + 20, c]) - 1) < 0.01
+	phi = np.arctan2(b,a)[ring]
+	q = np.abs(F_xy[ring]) / np.abs(shape(k, r[ring], 0.0))
+	q /= q.mean()
+	X = np.c_[np.ones_like(phi), np.cos(phi), np.sin(phi),
+		  np.cos(2*phi), np.sin(2*phi), np.cos(4*phi), np.sin(4*phi)]
+	co, *_ = np.linalg.lstsq(X, q, rcond=None)
+	h1, h2 = np.hypot(co[1], co[2]), np.hypot(co[3], co[4])
+	c4 = co[5] / kdx2
+	rms = np.sqrt(np.mean((q - X @ co)**2))
+	assert h1 < 1e-5, f"lam={lam}: 1st harmonic {h1:.1e} (one side differs)"
+	assert h2 < 1e-5, f"lam={lam}: 2nd harmonic {h2:.1e} (x and y differ)"
+	assert rms < 1e-3, f"lam={lam}: ring residual {rms:.1e} after harmonic fit"
+	if lam <= 20:
+		assert -0.09 < c4 < -0.03, f"lam={lam}: cos(4phi) = {c4:+.3f}*(k*dx)^2, expected approx -0.06"
 	
 	# Ez(+x, z) == Ez(-x, z) in xz plane
 	assert np.abs(
