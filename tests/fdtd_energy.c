@@ -21,7 +21,7 @@ typedef struct {
 
 static int validate(cfg_t *c) {
 	if (c->tau <= 0.0) {
-		fprintf(stderr, "tau must greater than 0.0\n", c->npml);
+		fprintf(stderr, "tau must greater than 0.0\n");
 		return 1;
 	}
 	
