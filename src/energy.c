@@ -55,8 +55,8 @@ double energy(const grid_t *g, const hsnap_t *s) {
 	if (
 		!layout_matches(g,s) || \
 		s->Hx == g->Hx || \
-		s->Hy == g->Hz || \
-		s->Hz == g->Hy
+		s->Hy == g->Hy || \
+		s->Hz == g->Hz
 	) { return NAN; }
 
 	double sum = 0.0;
