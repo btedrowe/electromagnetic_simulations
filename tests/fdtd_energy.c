@@ -20,6 +20,11 @@ typedef struct {
 } cfg_t;
 
 static int validate(cfg_t *c) {
+	if (c->tau <= 0.0) {
+		fprintf(stderr, "tau must greater than 0.0\n", c->npml);
+		return 1;
+	}
+	
 	if (c->npml > (c->N - 1) / 2) {
 		fprintf(stderr, "npml=%d is too big\n", c->npml);
 		return 1;
