@@ -97,7 +97,7 @@ int cli_parse(int argc, char **argv, void *cfg, const opt_t *opts, size_t nopts)
 		}
 		case OPT_STRING:
 			if (*val == '\0') {
-				fprintf(stderr, "%s=%s: expected non-empty value", o->key, val);
+				fprintf(stderr, "%s=%s: expected non-empty value\n", o->key, val);
 				return 1;
 			}
 			*(const char **)dst = val;
