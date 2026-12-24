@@ -50,7 +50,7 @@ static const opt_t OPTS[] = {
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
 
-int write_bin(cfg_t* cfg, float* rec) {
+static int write_bin(cfg_t* cfg, float* rec) {
 	char buffer[256];
 	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
 	
@@ -60,7 +60,7 @@ int write_bin(cfg_t* cfg, float* rec) {
 	}
 	
 	FILE *fp = fopen(buffer, "wb");
-	if (!fp) { return 1; }
+	if (!fp) { perror(buffer); return 1; }
 	
 	fwrite(rec, sizeof(float), (size_t)cfg->steps * cfg->N * cfg->N, fp);
 	
@@ -78,7 +78,7 @@ int write_bin(cfg_t* cfg, float* rec) {
 	return 0;
 }
 
-int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
+static int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	char buffer[256];
 	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
 	
@@ -88,7 +88,7 @@ int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	}
 
 	FILE *fp = fopen(buffer, "w");
-	if (!fp) { return 1; }
+	if (!fp) { perror(buffer); return 1; }
 	
 	fprintf(fp, "float:dt=%a\n", dt);
 	fprintf(fp, "float:dx=%a\n", cfg->dx);
@@ -103,7 +103,16 @@ int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	fprintf(fp, "int:t0=%d\n", t0);
 	fprintf(fp, "int:f=%d\n", f);
 	
-	fclose(fp);
+	int err = ferror(fp);
+	if (fclose(fp) != 0) {
+		err = 1;
+	}
+	
+	if (err) {
+		fprintf(stderr, "%s: write failed\n", buffer);
+		return 1;
+	}
+	
 	return 0;
 }
 
@@ -116,7 +125,7 @@ int main(int argc, char **argv) {
 		.outfield = 0,
 		.axis = 2,
 		.dx = 5e-3,
-		.out = "point_ez_plane"
+		.out = "point_plane"
 	};
 	
 	int rc = cli_parse(argc, argv, &cfg, OPTS, NOPTS);
