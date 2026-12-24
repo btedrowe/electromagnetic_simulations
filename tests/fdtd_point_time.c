@@ -13,7 +13,7 @@
 #include <float.h>
 
 typedef struct {
-	int	N, steps, plane, npml;
+	int	N, steps, plane, npml, outfield, axis;
 	double	dx;
 	const char *out;
 } cfg_t;
@@ -43,6 +43,8 @@ static const opt_t OPTS[] = {
 	OPT(cfg_t, steps,	1, INT_MAX,	"time steps"),
 	OPT(cfg_t, plane,	0, 1,		"0 = xz plane, 1 = xy plane"),
 	OPT(cfg_t, npml,	0, INT_MAX,	"no of cells in CPML, 0 = no PML"),
+	OPT(cfg_t, outfield,	0, 1,		"0 = E, 1 = H"),
+	OPT(cfg_t, axis,	0, 2,		"0 = X, 1 = Y, 2 = Z"),
 	OPT(cfg_t, dx,		DBL_MIN, 1.0,	"cell size, m"),
 	OPT(cfg_t, out,		0, 0,		"output file name")
 };
@@ -94,6 +96,8 @@ int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	fprintf(fp, "float:tau=%a\n", tau);
 	fprintf(fp, "int:N=%d\n", cfg->N);
 	fprintf(fp, "int:NPML=%d\n", cfg->npml);
+	fprintf(fp, "int:outfield=%d\n", cfg->outfield);
+	fprintf(fp, "int:axis=%d\n", cfg->axis);
 	fprintf(fp, "int:steps=%d\n", cfg->steps);
 	fprintf(fp, "int:plane=%d\n", cfg->plane);
 	fprintf(fp, "int:t0=%d\n", t0);
@@ -109,6 +113,8 @@ int main(int argc, char **argv) {
 		.steps = 200,
 		.plane = 0,
 		.npml = 16,
+		.outfield = 0,
+		.axis = 2,
 		.dx = 5e-3,
 		.out = "point_ez_plane"
 	};
@@ -148,6 +154,13 @@ int main(int argc, char **argv) {
 
 	grid_t g = create_grid(cfg.N);
 	cpml_t pml = create_cpml(&g, k, (double)dt, &pp);
+	
+	float *written_field;
+	if (cfg.outfield == 0) {
+		written_field = (cfg.axis == 0) ? g.Ex : (cfg.axis == 1) ? g.Ey : g.Ez;
+	} else  {
+		written_field = cfg.axis == 0 ? g.Hx : cfg.axis == 1 ? g.Hy : g.Hz;
+	}
 
 	for (int i = 0; i < cfg.steps; i++) {
 		update_H(&g, k);
@@ -163,7 +176,7 @@ int main(int argc, char **argv) {
 			for (int b = 0; b < cfg.N; b++) {
 				size_t cell = cfg.plane == 0 ? a*g.sx + f*g.sy + b
 							     : a*g.sx + b*g.sy + f;
-				rec[((size_t)i*cfg.N + a)*cfg.N + b] = g.Ez[cell];
+				rec[((size_t)i*cfg.N + a)*cfg.N + b] = written_field[cell];
 			}
 		}
 	}
