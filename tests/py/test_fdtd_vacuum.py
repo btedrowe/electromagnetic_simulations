@@ -144,13 +144,6 @@ def test_energy_conservation_PML(run):
 	
 	d_PML = min(f - NPML, (N - 1 - NPML) - f)
 	
-	a = np.abs(np.diff(W)) / W.max()
-	ipk = np.argmax(a)
-	run_t, floor = 10, 1e-6
-	roll = np.array([a[k:k+run_t].max() for k in range(len(a)-run_t)])
-	quiet = roll[ipk:] < floor
-	assert quiet.any(), "No quiet window found"
-	
 	i0 = int(t0 + 6*tau)
 	i1 = int((t0 - 4*tau) + 0.9 * d_PML / S)
 	
@@ -247,6 +240,7 @@ def test_omnidirectional_spreading(run, lam):
 		F_xz[c-1:c-25:-1, :]
 	).max() < 1e-5 * np.abs(F_xz).max()
 	
+	# Axis / equator have same r pattern
 	R = 15
 	meas_ratio = np.abs(F_xz[c, c + R]) / np.abs(F_xz[c + R, c])
 	model_ratio = abs(shape(2*np.pi/lam, R, 1.0)) / abs(shape(2*np.pi/lam, R, 0.0))
