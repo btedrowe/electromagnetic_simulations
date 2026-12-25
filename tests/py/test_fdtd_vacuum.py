@@ -149,7 +149,7 @@ def test_energy_conservation_PML(run):
 	
 	assert i1 - i0 >= 10
 	drift = np.abs(W[i0:i1+1] / W[i0] - 1).max()
-	assert drift < 1e-5, f"Drift exceeds 0.0001: {drift}"
+	assert drift < 1e-5, f"Drift exceeds 1e-5: {drift}"
 
 # Compare Ez pattern against Green's function in XZ and XY plane. Green's function:
 # g(r, μ) = e^{-jkr}/r · [ (1−μ²)(1 − j/x − 1/x²) + μ²(2j/x + 2/x²) ]
