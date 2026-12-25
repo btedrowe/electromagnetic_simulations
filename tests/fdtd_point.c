@@ -1,5 +1,6 @@
 #include "fdtd.h"
 #include "cpml.h"
+#include "energy.h"
 #include "units.h"
 #include "cli.h"
 
@@ -13,12 +14,17 @@
 #include <float.h>
 
 typedef struct {
-	int	N, steps, npml, srcaxis, outfield;
-	double	dx;
+	int	N, steps, t0, npml, plane, srcaxis, outaxis, outfield, outrecord, every;
+	double	tau, dx;
 	const char *out;
 } cfg_t;
 
 static int validate(cfg_t *c) {
+	if (c->tau <= 0.0) {
+		fprintf(stderr, "tau must greater than 0.0\n");
+		return 1;
+	}
+	
 	if (c->npml > (c->N - 1) / 2) {
 		fprintf(stderr, "npml=%d is too big\n", c->npml);
 		return 1;
@@ -42,61 +48,49 @@ static const opt_t OPTS[] = {
 	OPT(cfg_t, N,		1, INT_MAX,	"grid cells per side"),
 	OPT(cfg_t, steps,	1, INT_MAX,	"time steps"),
 	OPT(cfg_t, npml,	0, INT_MAX,	"no of cells in CPML, 0 = no PML"),
+	OPT(cfg_t, t0,		0, INT_MAX,	"pulse start"),
+	OPT(cfg_t, tau,		0.0, DBL_MAX,	"tau"),
+	OPT(cfg_t, plane,	0, 1,		"0 = xz plane, 1 = xy plane"),
 	OPT(cfg_t, srcaxis,	0, 2,		"E field axis driven by soft source, 0 = X, 1 = Y, 2 = Z"),
-	OPT(cfg_t, outfield,	0, 2,		"Field saved to .bin, 0 = Ex, 1 = Ey, 2 = Ez"),
+	OPT(cfg_t, outaxis,	0, 2,		"Field axis written to .bin, 0 = X, 1 = Y, 2 = Z"),
+	OPT(cfg_t, outfield,	0, 1,		"Field saved to .bin, 0 = E, 1 = H"),
+	OPT(cfg_t, outrecord,	0, 2,		"How much of EM field to save, 0 = energy, 1 = plane slice, 2 = 3D field"),
+	OPT(cfg_t, every,	0, INT_MAX,	"Save every kth frame, 0 = only save last frame"),
 	OPT(cfg_t, dx,		DBL_MIN, 1.0,	"cell size, m"),
 	OPT(cfg_t, out,		0, 0,		"output file name for .bin data and .txt parameters")
 };
 #define NOPTS (sizeof OPTS / sizeof OPTS[0])
 
-int write_bin(cfg_t* cfg, grid_t* g) {
-	char buffer[256];
-	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg->out);
-	
-	if (written < 0 || (size_t)written >= sizeof(buffer)) {
-		fprintf(stderr, "Filename is too long\n");
-		return 1;
-	}
-	
-	FILE *fp = fopen(buffer, "wb");
-	if (!fp) { perror(buffer); return 1; }
-	double *row = malloc((size_t)g->nz * sizeof(double));
-	if (!row) { fclose(fp); return 1; }
-	
-	float *E = (cfg->outfield == 0) ? g->Ex : \
-		   (cfg->outfield == 1) ? g->Ey : g->Ez;
-	
-	for (int i = 0; i < cfg->N; i++) {
-		for (int j = 0; j < cfg->N; j++) {
-			const float *src = &E[i*g->sx + j*g->sy];
-			for (int k = 0; k < g->nz; k++) {
-				row[k] = src[k];
-			}
-			if (fwrite(row, sizeof(double), (size_t)g->nz, fp) != (size_t)g->nz) {
-				fclose(fp);
-				free(row);
+static int rec_volume(FILE *fp, const grid_t *g, const float *F, int N) {
+	for (int i = 0; i < N; i++) {
+		for (int j = 0; j < N; j++) {
+			if (fwrite(&F[i*g->sx + j*g->sy], sizeof(float), N, fp) != (size_t)N) {
 				return 1;
 			}
 		}
 	}
-	
-	int err = ferror(fp);
-	if (fclose(fp) != 0) {
-		err = 1;
-	}
-	
-	if (err) {
-		fprintf(stderr, "%s: write failed\n", buffer);
-		free(row);
-		return 1;
-	}
-
-	free(row);
-	
 	return 0;
 }
 
-int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
+static int rec_plane(FILE *fp, const grid_t *g, const float *F, int N, int plane, int f) {
+	for (int i = 0; i < N; i++) {
+		if (plane == 1) {
+			for (int j = 0; j < N; j++) {
+				if (fwrite(&F[i*g->sx + j*g->sy + f], sizeof(float), 1, fp) != 1) {
+					return 1;
+				}
+			}
+		
+		} else {
+			if (fwrite(&F[i*g->sx + f*g->sy], sizeof(float), N, fp) != (size_t)N) {
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+static int write_sidecar(cfg_t* cfg, float dt, float S, int f) {
 	char buffer[256];
 	int written = snprintf(buffer, sizeof(buffer), "%s.txt", cfg->out);
 	
@@ -111,14 +105,18 @@ int write_sidecar(cfg_t* cfg, float dt, float S, float tau, int t0, int f) {
 	fprintf(fp, "float:dt=%a\n", dt);
 	fprintf(fp, "float:dx=%a\n", cfg->dx);
 	fprintf(fp, "float:S=%a\n", S);
-	fprintf(fp, "float:tau=%a\n", tau);
+	fprintf(fp, "float:tau=%a\n", cfg->tau);
 	fprintf(fp, "int:N=%d\n", cfg->N);
 	fprintf(fp, "int:NPML=%d\n", cfg->npml);
+	fprintf(fp, "int:plane=%d\n", cfg->plane);
 	fprintf(fp, "int:srcaxis=%d\n", cfg->srcaxis);
+	fprintf(fp, "int:outaxis=%d\n", cfg->outaxis);
 	fprintf(fp, "int:outfield=%d\n", cfg->outfield);
+	fprintf(fp, "int:outrecord=%d\n", cfg->outrecord);
+	fprintf(fp, "int:every=%d\n", cfg->every);
 	fprintf(fp, "int:steps=%d\n", cfg->steps);
 	fprintf(fp, "int:f=%d\n", f);
-	fprintf(fp, "int:t0=%d\n", t0);
+	fprintf(fp, "int:t0=%d\n", cfg->t0);
 	
 	int err = ferror(fp);
 	if (fclose(fp) != 0) {
@@ -137,11 +135,17 @@ int main(int argc, char **argv) {
 	cfg_t cfg = { 
 		.N = 64,
 		.npml = 16,
+		.t0 = 25,
+		.plane = 0,
 		.steps = 3000,
 		.srcaxis = 2,
-		.outfield = 2,
+		.outaxis = 2,
+		.outfield = 0,
+		.outrecord = 2,
+		.every = 0,
+		.tau = 8.0,
 		.dx = 5e-3,
-		.out = "point_ez"
+		.out = "point"
 	};
 	
 	int rc = cli_parse(argc, argv, &cfg, OPTS, NOPTS);
@@ -158,9 +162,6 @@ int main(int argc, char **argv) {
 	float dt = S * cfg.dx / C0;
 	float k = (float)(C0 * dt / cfg.dx);
 
-	int t0 = 25;
-	float tau = 8.0;
-
 	int f = cfg.N / 2;
 
 	pml_params_t pp = {
@@ -174,31 +175,80 @@ int main(int argc, char **argv) {
 
 	grid_t g = create_grid(cfg.N);
 	cpml_t pml = create_cpml(&g, k, (double)dt, &pp);
-	float *E = (cfg.srcaxis == 0) ? g.Ex : \
+	float *src_E = (cfg.srcaxis == 0) ? g.Ex : \
 		   (cfg.srcaxis == 1) ? g.Ey : g.Ez;
-
-	for (int i = 0; i < cfg.steps; i++) {
-		update_H(&g, k);
-		cpml_H(&g, &pml);
-		update_E(&g, k);
-		cpml_E(&g, &pml);
-
-		float u = (float)(i - t0) / tau;
-
-		E[f*g.sx + f*g.sy + f] += -2.0f * u * expf(-u*u);
-	}
+	float *out_F = (cfg.outfield == 0) ?
+		((cfg.outaxis == 0) ? g.Ex : (cfg.outaxis == 1) ? g.Ey : g.Ez) :
+		((cfg.outaxis == 0) ? g.Hx : (cfg.outaxis == 1) ? g.Hy : g.Hz);
 	
-	if (write_bin(&cfg, &g)) {
+	FILE *fp = NULL;
+	hsnap_t hs = { 0 };
+	if (cfg.outrecord == 0) { hs = create_hsnap(&g); }
+	
+	char buffer[256];
+	int written = snprintf(buffer, sizeof(buffer), "%s.bin", cfg.out);
+	
+	if (written < 0 || (size_t)written >= sizeof(buffer)) {
+		fprintf(stderr, "Filename is too long\n");
 		goto done;
 	}
 	
-	if (write_sidecar(&cfg, dt, S, tau, t0, f)) {
+	fp = fopen(buffer, "wb");
+	if (!fp) { perror(buffer); goto done; }
+
+	for (int i = 0; i < cfg.steps; i++) {
+		int last = (i == cfg.steps - 1);
+		int take = cfg.every ? (i % cfg.every == 0) || last : last;
+		int want_energy = take && cfg.outrecord == 0; // 0 -> energy
+		
+		if (want_energy) { hsnap_save(&hs, &g); }
+		
+		update_H(&g, k);
+		cpml_H(&g, &pml);
+		
+		double W = want_energy ? energy(&g, &hs) : 0.0;
+		
+		update_E(&g, k);
+		cpml_E(&g, &pml);
+
+		float u = (float)(i - cfg.t0) / cfg.tau;
+		src_E[f*g.sx + f*g.sy + f] += -2.0f * u * expf(-u*u);
+		
+		if (!take) continue;
+		int err = 0;
+		switch (cfg.outrecord) {
+		case 2: err = rec_volume(fp, &g, out_F, cfg.N); break;
+		case 1: err = rec_plane(fp, &g, out_F, cfg.N, cfg.plane, f); break;
+		case 0: {
+			double row[2] = { (i + 0.5) * dt, W };
+			err = fwrite(row, sizeof row, 1, fp) != 1;
+		}}
+		
+		if (err) {
+			fprintf(stderr, "%s: write failed at step %d\n", buffer, i);
+			
+			goto done;
+		}
+	}
+	
+	int err = ferror(fp);
+	if (fclose(fp) != 0) { err = 1; }
+	fp = NULL;
+	
+	if (err) {
+		fprintf(stderr, "%s: fclose failed\n", buffer);
+		goto done;
+	}
+	
+	if (write_sidecar(&cfg, dt, S, f)) {
 		goto done;
 	}
 	
 	status = 0;
 	
 	done:
+		if (fp) { fclose(fp); }
+		destroy_hsnap(&hs);
 		destroy_cpml(&pml);
 		destroy_grid(&g);
 		
