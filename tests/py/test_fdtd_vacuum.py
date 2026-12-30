@@ -37,7 +37,6 @@ def test_wave_speed(run):
 	C0 = 299792458.0
 	probe_d = 10
 
-	#t, Ez1, Ez2 = 
 	sidecar, test_data = run(
 		"fdtd_plane", 
 		N=N, 
@@ -49,9 +48,6 @@ def test_wave_speed(run):
 	
 	S = sidecar['S']
 	dt = sidecar['dt']
-	
-	#dt = t[1] - t[0]
-	#S = C0 * dt / dx
 
 	nfft = 2**int(np.ceil(np.log2(len(t))))
 	f = np.fft.rfftfreq(nfft, dt)
@@ -202,14 +198,14 @@ def test_omnidirectional_spreading(run, lam):
 	def tol_spread(lam, r0=10, r1=24):
 		return 1.5*(1/r0**2 - 1/r1**2) + near(lam, r0) + 1e-3
 	
-	# RMS Ez vs phasor field of short dipole
+	# Fit residual: r*Ez vs the short dipole phasor model, best complex scale, 10 <= r <= 35
 	resXZ = residual(Exz, mu, lam); assert resXZ < tol_residual(lam, S)
 	resXY = residual(Exy, np.zeros_like(r), lam); assert resXY < tol_residual(lam, S)
 	
 	F_xz = dft(Exz, S/lam)
 	F_xy = dft(Exy, S/lam)
 	
-	# Energy is constant along ray
+	# |Ez|*r along +x follows 1/r spreading
 	k = 2*np.pi/lam
 	rr = np.arange(10, 25)
 	ratio = np.abs(F_xz[c + rr, c]) / np.abs(shape(k, rr, 0.0))
