@@ -7,21 +7,25 @@ def test_threads_are_bitwise_identical(run):
 	steps = 500
 	
 	_, baseline = run(
-		"fdtd_point_time",
+		"fdtd_point",
 		dtype=np.float32, 
 		threads=1, 
 		N=N, 
-		steps=steps
+		steps=steps,
+		outrecord=2,
+		every=1
 	)
 	
 	for threads in (4, 4, 4, 3, 3, 3):
 		_, mt_test = run(
-			"fdtd_point_time", 
+			"fdtd_point", 
 			cache=False,
 			dtype=np.float32, 
 			threads=threads, 
 			N=N, 
-			steps=steps
+			steps=steps,
+			outrecord=2,
+			every=1
 		)
 		assert np.array_equal(baseline, mt_test)
 
@@ -114,13 +118,11 @@ def test_energy_conservation_PEC(run):
 	t0 = 25
 	steps = 5000
 	
-	sidecar, test_data = run("fdtd_energy", N=N, npml=NPML, tau=tau, t0=t0, steps=steps)
+	sidecar, test_data = run("fdtd_point", N=N, npml=NPML, tau=tau, every=1, outrecord=0, t0=t0, steps=steps)
 	t, W = test_data.reshape(-1, 2).T
 	
-	S = sidecar['S']
 	f = sidecar['f']
-	
-	d_PML = min(f - NPML, (N - 1 - NPML) - f)
+
 	
 	i0 = int(t0 + 6*tau)
 	
@@ -136,7 +138,7 @@ def test_energy_conservation_PML(run):
 	t0 = 25
 	steps = 500
 	
-	sidecar, test_data = run("fdtd_energy", N=N, npml=NPML, tau=tau, t0=t0, steps=steps)
+	sidecar, test_data = run("fdtd_point", N=N, npml=NPML, tau=tau, every=1, outrecord=0, t0=t0, steps=steps)
 	t, W = test_data.reshape(-1, 2).T
 	
 	S = sidecar['S']
@@ -157,12 +159,10 @@ def test_energy_conservation_PML(run):
 @pytest.mark.parametrize("lam", [ 40, 20, 15])
 def test_omnidirectional_spreading(run, lam):
 	N = 140
-	C0 = 299792458.0
-	#c = N // 2
 	
-	sidecar_xz, test_xz = run("fdtd_point_time", dtype=np.float32, N=N, plane=0)
+	sidecar_xz, test_xz = run("fdtd_point", dtype=np.float32, N=N, every=1, outrecord=1, plane=0)
 	Exz = test_xz.reshape(-1,N,N)
-	sidecar_xy, test_xy = run("fdtd_point_time", dtype=np.float32, N=N, plane=1)
+	sidecar_xy, test_xy = run("fdtd_point", dtype=np.float32, N=N, every=1, outrecord=1, plane=1)
 	Exy = test_xy.reshape(-1,N,N)
 	
 	S = sidecar_xz['S']
